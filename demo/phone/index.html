@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#17202b"><meta name="description" content="Phone pointer for the Room planner on the same network.">
+<title>Contour · Phone pointer</title>
+<link rel="icon" type="image/png" href="/app/icon-192.png"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+ <header><strong>Room planner</strong><span>Phone pointer · prototype</span></header>
+ <form id="join" autocomplete="off">
+  <label for="code">Code shown on the headset</label>
+  <div class="row"><input id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" required aria-describedby="status"><button id="connect" type="submit">Connect</button></div>
+ </form>
+ <p id="status" role="status" aria-live="polite">Not connected.</p>
+ <div id="pad" role="application" aria-label="Trackpad. Drag to move the cursor, tap to select." aria-disabled="true"><span>Drag to aim · Tap to select</span></div>
+ <div class="row controls">
+  <button id="gyro" type="button" aria-pressed="false" disabled>Use rotation</button>
+  <button id="recenter" type="button" disabled>Recenter</button>
+ </div>
+ <p id="sensor" class="detail">Rotation: not requested.</p>
+</main>
+<script type="module" src="./main.js"></script>
+</body></html>

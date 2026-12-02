@@ -1,14 +1,16 @@
 # Contour · XR design system
 
-Contour explores UI as objects with thickness, material and spatial relationships. This repository contains a JavaScript / Three.js implementation, tokens and six separate comparison examples. It is a research implementation, not a released component package or a claim of complete headset support.
+Contour explores UI as objects with thickness, material and spatial relationships. This repository contains a JavaScript / Three.js implementation, tokens, six separate comparison examples and a whole-Room-planner comparison study. It is a research implementation, not a released component package or a claim of complete headset support.
 
-Documentation describes implementation `2988b93` (package `0.2.0`, tokens v0.2). Scene coordinates use metres; view-sized values and physical distances have different conversion rules. Tokens, code defaults and fixture constants remain distinct, and many values are provisional.
+The core reference documentation describes implementation `2988b93` (package `0.2.0`, tokens v0.2). Scene coordinates use metres; view-sized values and physical distances have different conversion rules. Tokens, code defaults and fixture constants remain distinct, and many values are provisional.
 
 ## Start here
 
 | Guide | Use it for |
 | --- | --- |
 | [Components](docs/components.md) | Five public components, their sub-controls, events and unfinished features |
+| [Room planner app](docs/room-planner-app.md) | Stable Quest Browser library entry, free Contour/Flat switching and input mappings |
+| [Room planner study](docs/room-planner-study.md) | Flat/Contour whole-scene rounds, facilitator order, clean reset and input differences |
 | [Examples and setup](docs/examples.md) | Install, desktop and secure WebXR setup; six example entries and checks |
 | [Support and evidence](docs/support.md) | Near/ray/native input differences, lifecycle and verification limits |
 | [Tokens](docs/tokens.md) | Token source, runtime reader, generated consumers and provisional values |
@@ -43,7 +45,7 @@ Open the local URL printed by Vite. `/` is the original demo. For example, `/sli
 
 The user will supply final 3D icons; all seven current app objects remain placeholders. Standalone Clock/Measure C01 candidate review and selection are historical and were not integrated. Icon delivery is not a prerequisite for using the existing examples.
 
-Dropdown, closing rail and the proposed shared exploration assembly are not implemented. Comparison content is local demo content, not sensing, furniture placement or external app execution. Transient press/Glow is not a persistent selection state.
+Dropdown and closing rail are not implemented. `/study.html` assembles the existing Room planner for comparison; it does not implement every earlier shared-exploration proposal. Comparison content is local demo content, not sensing, furniture placement or external app execution. Transient press/Glow is not a persistent selection state.
 
 Existing synthetic input and desktop GL checks do not establish physical-device behavior, MR readability, comfort or performance. Earlier slider trials received negative user feedback; the later web-source reuse has no confirmed physical resolution. Narrow R17 pane/list acceptance remains separate. See [the evidence boundaries](docs/support.md#evidence-and-acceptance).
 

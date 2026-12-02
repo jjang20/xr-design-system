@@ -7,6 +7,7 @@ import {
   createTokens, Button, ZSlider, PackagingPanel, PACKAGING_MODES, Dock, Toolbar, InputSystem, unlockAudio, makePlatter,
 } from '../src/index.js';
 import { loadBackdrop } from './backdrop.js';
+import { tools, apps } from './room-planner-data.js';
 import { catalogItems } from './catalog-data.js';
 import { DEFAULTS } from '../src/core/defaults.js';
 
@@ -59,12 +60,7 @@ catalog.addEventListener('select', e => say(`${e.item.label} selected`));
 // Toolbar ornament under the window: one glass bar whose buttons are
 // bubbles in its glass; the primary action is accent-tinted glass. The three
 // densities sit side by side.
-const tools = [
-  { label: 'Place', icon: 'plus', primary: true, shape: 'capsule', width: 150, density: 'firm' },
-  { icon: 'rotate-3d', shape: 'circle', density: 'soft', name: 'Rotate (soft)' },
-  { icon: 'lock', shape: 'circle', density: 'rigid', name: 'Lock (rigid)' },
-  { icon: 'trash-2', shape: 'circle', disabled: true, name: 'Delete' },
-];
+
 const ornament = place(new Toolbar(T, { tools, distance: D }), -0.02, 1.455, -0.66);
 // Keep the ornament below the expanded window, preserving its old gap.
 ornament.position.y -= catalog.levels[0].size.H * (windowScale - 1) / 2;
@@ -79,15 +75,7 @@ slider.addEventListener('change', e => setLamp(e.value));
 
 // Dock: body-locked below your view.
 const dock = new Dock(T, {
-  apps: [
-    { label: 'Planner', icon: 'house', color: 0x2f7cf6, running: true },
-    { label: 'Measure', icon: 'ruler', color: 0xe08a1e },
-    { label: 'Scan', icon: 'scan', color: 0x23a26d },
-    { label: 'Photos', icon: 'image', color: 0xd9455f },
-    { label: 'Settings', icon: 'settings', color: 0x6b6f78 },
-    { label: 'Notes', icon: 'notes', color: 0xf7d046 },
-    { label: 'Clock', icon: 'clock', color: 0x3f8fd8 },
-  ],
+  apps,
 });
 dock.addEventListener('select', e => say(`Opened ${e.app.label}`));
 scene.add(dock);

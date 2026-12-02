@@ -435,7 +435,7 @@ export class Dock extends THREE.Group {
       const sample = this.plateSample(p.point);
       const dist = p.kind === 'ray' ? (sample.inside ? 0 : Infinity) : Math.max(0, this.plateDistance(p.point) - (p.radius ?? 0));
       if (dist < nearD) { nearD = dist; near = { p, s }; }
-      const wantsGrab = p.kind === 'poke' ? p.pinch && dist <= this.gripBand.enter * P.reach : p.captured && dist === 0;
+      const wantsGrab = p.kind === 'poke' ? p.pinch && dist <= this.gripBand.enter * P.reach : p.pressed && p.captured && dist === 0;
       if (wantsGrab && (dist < grabDistance || (dist === grabDistance && String(p.id) < String(grabCandidate?.p.id)))) {
         grabCandidate = { p, s }; grabDistance = dist;
       }
@@ -461,7 +461,7 @@ export class Dock extends THREE.Group {
       return [p.id, { kind: p.kind, penetration: depth }];
     }));
     this.plateProbeId = probe?.id;
-    const resizeOwner = grip.held?.id === probe?.id && (probe?.pinch || probe?.captured);
+    const resizeOwner = grip.held?.id === probe?.id && (probe?.kind === 'poke' ? probe.pinch : probe?.pressed && probe?.captured);
     const event = press.update(dt, penetration, !!sample?.inside || !!resizeOwner);
     if (event === 'press') {
       this.plateFront = sample.front; this.shelf.pressOwner = probe.id; this.shelf.pressKind = probe.kind;
@@ -478,7 +478,9 @@ export class Dock extends THREE.Group {
     if (press.pressed && !grip.held) grip.side = Math.sign(sample.s) || 1;
     // Holding: the end follows the hand along the arc.
     if (grip.held) {
-      const h = grip.held, still = h.probe && (h.probe.p.pinch || h.probe.p.captured);
+      // A ray holds only while pressed and captured: its normal up (still captured, no longer
+      // pressed) is a release with velocity handoff; a missing owner probe is a loss.
+      const h = grip.held, still = h.probe && (h.probe.p.kind === 'poke' ? h.probe.p.pinch : h.probe.p.pressed && h.probe.p.captured);
       if (still) {
         // The length the hand asks for, rubber-banded past the smallest and
         // largest size (Apple's constant 0.55 over one app's length), and
@@ -496,13 +498,20 @@ export class Dock extends THREE.Group {
         grip.at.copy(h.probe.p.point);
         h.probe = null;
       } else {
+        const lost = !h.probe; // the owner's probe is gone: tracking/connection loss, not a release
         grip.held = null;
         grip.history.length = 0;
-        // Settle where the pull was heading: where its speed would have
-        // carried it (Apple's projection, deceleration 0.99 per ms), kept
-        // within the sizes. No snapping: any size in between is a size.
-        const ahead = this.sizing.x + this.sizing.v * 0.001 * P.decelerate / (1 - P.decelerate);
-        this.sizing.target = clamp(ahead, ...this.sizeRange);
+        if (lost) {
+          // Q157: keep the last intact size; a loss never throws the plate.
+          this.sizing.v = 0;
+          this.sizing.target = clamp(this.sizing.x, ...this.sizeRange);
+        } else {
+          // Settle where the pull was heading: where its speed would have
+          // carried it (Apple's projection, deceleration 0.99 per ms), kept
+          // within the sizes. No snapping: any size in between is a size.
+          const ahead = this.sizing.x + this.sizing.v * 0.001 * P.decelerate / (1 - P.decelerate);
+          this.sizing.target = clamp(ahead, ...this.sizeRange);
+        }
       }
     }
     // Not holding: settle with the hand's speed (velocity handoff).
@@ -570,8 +579,16 @@ export class Dock extends THREE.Group {
     const offset = this.rail.position.clone().sub(this.rail.anchor);
     const yaw = Math.atan2(-offset.x, -offset.z);
     const ecc = this.eccentricity = Math.atan2(offset.y, Math.hypot(offset.x, offset.z));
+    // DockRail works in world space. Write the placement in the parent's frame,
+    // so a transformed parent (a placed comparison fixture) keeps the axes.
+    // The app's parent is at identity: unchanged there.
     this.position.copy(this.rail.position);
     this.rotation.set(ecc, yaw, 0);
+    if (this.parent) {
+      this.parent.updateWorldMatrix(true, false);
+      this.parent.worldToLocal(this.position);
+      this.quaternion.premultiply(this.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    }
     this.level.rotation.x = -ecc;
     this.updateMatrixWorld();
     this.handle.update(dt);

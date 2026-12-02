@@ -184,15 +184,19 @@ test('direct-input routing preserves lateral hover enter and exit distances', ()
   assert.equal(b.press.pressed, false);
 });
 
-test('direct-input routing preserves disabled press/release feedback without selection', () => {
-  const b = new Button(T, { disabled: true }), scene = new THREE.Scene(); scene.add(b);
-  const input = inputFor(scene), events = [];
-  for (const name of ['press', 'release', 'select']) b.addEventListener(name, () => events.push(name));
-  for (const gap of [0.001, -0.001, 0.004]) {
-    input.pokeStep({ id: 'finger' }, new THREE.Vector3(0, 0, b.t + gap), input.collect().items);
-    b.update(dt);
+test('direct-input routing: a disabled Button has no press, release, selection or give (Q148); the enabled control commits', () => {
+  for (const disabled of [true, false]) {
+    const b = new Button(T, { disabled }), scene = new THREE.Scene(); scene.add(b);
+    const input = inputFor(scene), events = [];
+    let deepest = 0;
+    for (const name of ['press', 'release', 'select']) b.addEventListener(name, () => events.push(name));
+    for (const gap of [0.004, 0.001, -0.001, 0.004, 0.02]) {
+      input.pokeStep({ id: 'finger' }, new THREE.Vector3(0, 0, b.t + gap), input.collect().items);
+      b.update(dt); deepest = Math.max(deepest, b.press.depth);
+    }
+    if (disabled) { assert.deepEqual(events, []); assert.equal(deepest, 0); assert.equal(b.hover, 0, 'no hover fade'); assert.equal(b.skin.uniforms.uHover.value, 0, 'no rendered hover'); assert.equal(b.press.amount, 0); }
+    else assert.deepEqual(events, ['press', 'release', 'select']);
   }
-  assert.deepEqual(events, ['press', 'release']);
 });
 
 test('a far press-eligible finger does not hide a closer lateral hover', () => {

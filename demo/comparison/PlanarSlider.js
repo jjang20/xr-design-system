@@ -3,12 +3,13 @@ import { Interactable, markComponent, pickProbe } from '../../src/core/Interacta
 
 // Comparison fixture only; not a Contour component export or a token default.
 export class PlanarSlider extends Interactable {
-  constructor(T, { value = 0.4 } = {}) {
+  constructor(T, { value = 0.4, width = 0.16, height = 0.032, thumbRadius = 0.009, endPadding = 0 } = {}) {
     super();
     markComponent(this);
     this.T = T;
-    this.width = 0.16;
-    this.height = 0.032;
+    this.width = width;
+    this.trackWidth = width + 2 * endPadding;
+    this.height = height;
     this.frontZ = 0.003;
     // A captured drag keeps its ray mapping until release/loss, even if
     // the hand or controller enters the direct-touch distance meanwhile.
@@ -19,12 +20,12 @@ export class PlanarSlider extends Interactable {
     this.rayPressed = new Set();
     this.rayBlocked = new Set();
     this.contacts = new Map();
-    this.track = new THREE.Mesh(new THREE.PlaneGeometry(this.width, this.height),
+    this.track = new THREE.Mesh(new THREE.PlaneGeometry(this.trackWidth, this.height),
       new THREE.MeshBasicMaterial({ color: 0x333b47 }));
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(this.width, 0.003),
+    const line = this.line = new THREE.Mesh(new THREE.PlaneGeometry(this.width, 0.003),
       new THREE.MeshBasicMaterial({ color: 0xaab3c1 }));
     line.position.z = 0.001;
-    this.thumb = new THREE.Mesh(new THREE.CircleGeometry(0.009, 32),
+    this.thumb = new THREE.Mesh(new THREE.CircleGeometry(thumbRadius, 48),
       new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.thumb.position.z = this.frontZ;
     this.add(this.track, line, this.thumb);
@@ -42,7 +43,7 @@ export class PlanarSlider extends Interactable {
 
   pokeDistance(point) {
     const scale = this.getWorldScale(new THREE.Vector3());
-    const track = Math.hypot(Math.max(0, Math.abs(point.x) - this.width / 2) * scale.x,
+    const track = Math.hypot(Math.max(0, Math.abs(point.x) - this.trackWidth / 2) * scale.x,
       Math.max(0, Math.abs(point.y) - this.height / 2) * scale.y);
     const dx = point.x - this.thumb.position.x, dy = point.y;
     const distance = Math.hypot(dx, dy);
@@ -88,7 +89,7 @@ export class PlanarSlider extends Interactable {
       // that drawn disk too, rather than making half the handle inert.
       const onThumb = Math.hypot(probe.point.x - this.thumb.position.x, probe.point.y)
         <= this.thumbRadius;
-      const onFace = (Math.abs(probe.point.x) <= this.width / 2 && insideY) || onThumb;
+      const onFace = (Math.abs(probe.point.x) <= this.trackWidth / 2 && insideY) || onThumb;
       const crossing = previous?.gap > 0 && contact.gap <= 0
         && probe.point.z - previous.radius <= this.frontZ;
       const holding = this.grab?.kind === 'poke';
@@ -111,6 +112,7 @@ export class PlanarSlider extends Interactable {
     if (!active) this.grab = null;
     const hovered = probe && (probe.kind === 'ray'
       || this.pokeDistance(probe.point) < this.T.get('input.hover.distance.enter'));
+    this.hovered = !!hovered;
     this.track.material.color.set(this.grab ? 0x53647d : hovered ? 0x434f61 : 0x333b47);
     this.thumb.material.color.set(this.grab ? 0x78cfff : hovered ? 0xd1efff : 0xffffff);
     this.thumb.scale.setScalar(this.grab ? 1.15 : hovered ? 1.08 : 1);

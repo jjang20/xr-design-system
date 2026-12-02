@@ -252,6 +252,32 @@ export class Button extends Interactable {
   // Emboss style: how far the window swells under this row. Driven by a
   // slightly underdamped spring in update(), like a fluid-filled skin (see
   // docs/catalog-spec.md, "Bubble").
+  // Availability is an explicit state change (Q154/Q155): changing it during
+  // a press cancels that pending attempt at once, even when disable and
+  // enable both happen before the next frame. The owner's later release then
+  // has nothing to commit; the parent and the app see no select. While
+  // disabled there is no hover, press, glow or give (Q148). Re-enabling never
+  // resumes an old attempt: a held trigger or a finger still inside needs a
+  // fresh approach, while a surface that rises into a fingertip held in front
+  // is a new physical contact (Q165; fingertips only, not a controller grip).
+  // availabilityEpoch counts changes, for input that must not cross one.
+  get disabled() { return this._disabled ?? false; }
+  set disabled(value) {
+    value = !!value;
+    if (value === (this._disabled ?? false) && this._disabled !== undefined) return;
+    this._disabled = value;
+    this.availabilityEpoch = (this.availabilityEpoch ?? 0) + 1;
+    if (!this.press) return;
+    this.gripRearm = value ? null : new Map();
+    // Either direction re-arms at the visible surface: after enable, only a
+    // physical crossing (separation > 0 -> <= 0) or a fresh front approach starts a press.
+    this.press.rearmAtSurface = true;
+    if (!this.press.pressed) return;
+    this.press.pressed = false;
+    this.press.rearmAtSurface = true;
+    this.groupContacted = false;
+    this.dispatchEvent({ type: 'cancel', reason: 'disabled' });
+  }
   get bulge() { return this.bz ?? 0; }
   clearHoverFeedback() {
     this.surfaceContact=false;
@@ -442,6 +468,20 @@ export class Button extends Interactable {
       // clean release (no retreat distance to cover). Only a pinch that
       // began on this button presses it (captured), not one dragged onto it.
       else penetration = best.pressed && best.captured ? this.press.maxDepth : -Infinity;
+    }
+    // Q148: a disabled Button has no hover, press, glow or give at all.
+    if (this.disabled) inside = false;
+    // After an explicit re-enable (Q165): a poke that has itself moved in by
+    // more than 3 mm since its farthest point after the re-enable (any sample
+    // rate) uses the normal approach; a still fingertip starts a press only on
+    // real contact with the risen skin (separation <= 0); a still controller
+    // grip never (Q165 is a fingertip exception).
+    else if (this.gripRearm && best?.kind === 'poke') {
+      const farthest = Math.max(this.gripRearm.get(best.id) ?? best.point.z, best.point.z);
+      this.gripRearm.set(best.id, farthest);
+      const advancing = (farthest - best.point.z) * Math.abs(this.getInputScale(inputScale).z) > .003;
+      const fingertip = best.radius > 0;
+      if (!this.press.pressed && !advancing && !(fingertip && separation !== null && separation <= 0)) inside = false;
     }
     if (best && this.press.amount < 0.01) this.pressKind = best.kind;
     const ev = this.press.update(dt, penetration, inside, separation);

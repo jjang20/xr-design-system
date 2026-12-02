@@ -6,7 +6,14 @@ The separate `dock-content-comparison.html` entry compares seven flat app target
 
 Q121 chose the same seven flat-row items versus the 3D Dock. Q122 chose seven substantive read-only destinations. This entry builds on product `03ef2c5851533eb2a1105a6bccd16110783d479f`. See [Examples](examples.md) and [Support](support.md) for current entry and evidence boundaries.
 
-Only fixture files and the additional Vite entry change. Shared components, tokens, original demo and previous comparison entries remain unchanged. Plate sizing and lower-sphere placement remain visible but are disabled input targets here; this slice does not validate those operations or final icon quality. Existing Dock magnify/spring calculations are preserved, not reintroduced as a new policy or claimed removed.
+Only fixture files and the additional Vite entry changed in the first slice; R8 also touches the shared Dock loss rule (above). Tokens, original demo and previous comparison entries remain unchanged. Plate sizing and lower-sphere placement were disabled in the first slice. **R8 (2026-11-29) adds Q124 manipulation** to this fixture:
+
+- **Contour.** The plate ends resize and the lower sphere moves the existing Dock.
+- **Flat.** The seven-item row gains white end grips that resize it about its centre and a lower horizontal grip that moves it on the same `DockRail` limits as the app's FlatDock.
+- **Shared behaviour.** Open panes are siblings of the docks and keep their world transform. Contour captions follow their icons' world positions every frame. Reset restores panes, sizes, size velocity, placement and grip ownership on both sides.
+- **Dock fix.** The shared Dock now keeps the last intact plate size when the resizing pointer is lost (Q157), instead of projecting it with the release velocity. A normal release keeps its velocity handoff.
+
+Final icon quality remains out of scope. Existing Dock magnify/spring calculations are preserved, not reintroduced as a new policy or claimed removed.
 
 ## Content
 
@@ -20,7 +27,7 @@ Only fixture files and the additional Vite entry change. Shared components, toke
 
 ## Layout and input boundary
 
-Engineering fixture values are not DS tokens or final sizing rules: side centers ±0.32 m, equal 0.54 × 0.36 m panes at y=0.065 m; flat pitch0.074 m and constructor width90/height56 dmm at distance0.6; fixed Dock reference distance0.4 m with whole-fixture scale1.5 and y=-0.29 m; permanent labels0.012 m. The fixed reference feeds the existing Dock update path without live head-follow/manipulation. Initial viewer-relative placement is applied once in a real session; its physical result remains unverified. Desktop framing is 1600 × 1000, distance1.05 m. This is not equal target geometry or an input-equivalence claim.
+Engineering fixture values are not DS tokens or final sizing rules: side centers ±0.32 m, equal 0.54 × 0.36 m panes at y=0.065 m; flat pitch0.074 m and constructor width90/height56 dmm at distance0.6; fixed Dock reference distance0.4 m with whole-fixture scale1.5 and y=-0.29 m; permanent labels0.012 m. The fixed reference feeds the existing Dock and the Flat row's `DockRail` (radius 0.4 m; Flat height −0.26 m, Contour −0.29 m; shared `DEFAULTS.dockRail` limits and `DEFAULTS.look.dockPlate` size range) without live head-follow. Initial viewer-relative placement is applied once in a real session; its physical result remains unverified. Desktop framing is 1600 × 1000, distance1.05 m. This is not equal target geometry or an input-equivalence claim.
 
 Flat ray and near eligibility use the triangles of the same drawn rounded face. No hidden rectangular corner target or arbitrary input-threshold enlargement. Dock picking retains the original hover-rest bubble sphere; it is not exact object-mesh picking. Existing front-skin physical contact/crossing remains in use. The fixture-local adapter primes only the actual first ray hit at a fresh semantic/pointer edge, then lets the component's public press/release model run. DockIcon's `sense/update` and Button's input lifecycle are kept distinct.
 

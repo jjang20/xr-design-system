@@ -8,7 +8,7 @@ const out=resolve(process.env.R06_OUTPUT??'shots/r06-dock-content');mkdirSync(ou
 const report={kind:'actual built desktop GL/pointer/glyphs; Quest UNKNOWN',checks:[],errors:[],requests:[],pages:[],cleanup:{}};
 let server,browser;
 try{
- server=await preview({configFile:'vite.config.js',logLevel:'error',preview:{host:'127.0.0.1',port:0,strictPort:true}});report.url=server.resolvedUrls.local[0]+'dock-content-comparison.html';
+ server=await preview({configFile:'vite.config.js',logLevel:'error',...(process.env.R06_BUILD_DIR?{build:{outDir:process.env.R06_BUILD_DIR}}:{}),preview:{host:'127.0.0.1',port:0,strictPort:true}});report.url=server.resolvedUrls.local[0]+'dock-content-comparison.html';
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  const page=await browser.newPage({viewport:{width:1600,height:1000},deviceScaleFactor:1});
  page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});page.on('response',r=>{if(r.status()>=400)report.errors.push(`HTTP ${r.status()} ${r.url()}`);});page.on('request',r=>report.requests.push({method:r.method(),url:r.url()}));

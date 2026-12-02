@@ -35,6 +35,19 @@ import { ListSurfaceOpacity } from '../core/ListSurfaceOpacity.js';
 
 export { PACKAGING_MODES, packagingPose };
 
+export function catalogLevelLayout(T, dist, item) {
+  const D = DEFAULTS;
+  const dmm = v => (v / 1000) * T.effectiveDistance(dist);
+  const W = dmm(D.panelWidth);
+  const rowH = dmm(D.rowHeight);
+  const titleH = dmm(D.type.title.size * 1.2);
+  const subH = item.subtitle ? dmm(D.subtitleGap + D.type.subheadline.size * 1.3) : 0;
+  const headerH = titleH + subH + dmm(D.headerGap);
+  const items = item.items ?? [];
+  const H = dmm(D.panelPadTop + D.panelPadBottom) + headerH + items.length * rowH;
+  return { W, H, rowH, titleH, headerH, titleBand: dmm(D.panelPadTop) + titleH + dmm(D.headerGap / 3), dmm, items };
+}
+
 export class PackagingPanel extends THREE.Group {
   /**
    * @param {object} T tokens
@@ -45,6 +58,7 @@ export class PackagingPanel extends THREE.Group {
    * @param {'compress'|'replace'|'protrude'} [o.mode] default packaging.parent.mode
    * @param {number} [o.distance]
    * @param {number} [o.layerSpacing] local spacing multiplier; account for any root scale
+   * @param {boolean} [o.showCloseButton] add a one-level dismiss control to child panes
    * @param {boolean} [o.reducedMotion] default: the viewer's prefers-reduced-motion
    */
   constructor(T, o) {
@@ -67,6 +81,7 @@ export class PackagingPanel extends THREE.Group {
       opacityMin: T.get('packaging.parent.recede.opacity.min'),
     };
     this.reducedMotion = o.reducedMotion ?? null;
+    this.showCloseButton = o.showCloseButton ?? false;
     this.stack = new PackagingStack();
     this.palmProbes = [];
     this.palmPrevious = new Map();
@@ -215,18 +230,22 @@ export class PackagingPanel extends THREE.Group {
       // This envelope never delays navigation, fading or rearming.
       l.palmGlow = 1;
       l.palmGlowHold = DEFAULTS.look.palmGlow.commitHold;
-      // Keep the pushed pose/velocity, then continue away while fading.
-      // Reduced motion keeps the final hand-driven pose and only fades.
-      l.pushExit = { ...l.cur, z: l.cur.z - P.palmExitTravel / push.scaleZ };
-      // A very fast hand must not throw the layer past its exit and make
-      // it reverse. Bound the inherited velocity for a monotonic spring.
-      l.vel.z = Math.max(l.vel.z, -this.omega * P.palmExitTravel / push.scaleZ);
-      l.pushParents = push.parents.map(p => ({ level: p.level, gap: push.pose.z - p.z }));
       this.palmPush = null;
       this.blockPalm(probe);
       this.palmPrevious.clear();
-      this.back(this.active - 1);
+      this.dismissFront(l, push.scaleZ);
     }
+  }
+
+  // Both palm commit and the child × retreat from the displayed pose. Ancestors
+  // stay behind the departing pane until it fades; reduced motion only fades.
+  dismissFront(level, scaleZ = Math.abs(this.getWorldScale(new THREE.Vector3()).z)) {
+    if (this.active <= 0 || level !== this.levels.at(-1) || this.palmPush || this.controls.held) return;
+    const travel = DEFAULTS.handInput.palmExitTravel / scaleZ;
+    level.pushExit = { ...level.cur, z: level.cur.z - travel };
+    level.vel.z = Math.max(level.vel.z, -this.omega * travel);
+    level.pushParents = this.levels.slice(0, -1).map(parent => ({ level: parent, gap: level.cur.z - parent.cur.z }));
+    this.back(this.active - 1);
   }
 
   resetInteraction() {
@@ -234,7 +253,7 @@ export class PackagingPanel extends THREE.Group {
     this.controls.cancel(); this.palmPush = null;
     this.palmPrevious.clear(); this.palmBlocked.clear();
     this.palmDiagnostic = {};
-    for (const l of this.stack.all) for (const h of [l.panel, l.surface, ...l.rows, ...l.corners]) {
+    for (const l of this.stack.all) for (const h of [l.panel, l.surface, ...l.rows, ...l.corners, l.closeButton].filter(Boolean)) {
       h.probes = []; h.press?.update(0, null, false);
     }
     this.retarget();
@@ -254,18 +273,7 @@ export class PackagingPanel extends THREE.Group {
     this.retarget();
   }
 
-  levelLayout(item) {
-    const T = this.T, dist = this.distance, D = DEFAULTS;
-    const dmm = v => (v / 1000) * T.effectiveDistance(dist);
-    const W = dmm(D.panelWidth);
-    const rowH = dmm(D.rowHeight);
-    const titleH = dmm(D.type.title.size * 1.2);
-    const subH = item.subtitle ? dmm(D.subtitleGap + D.type.subheadline.size * 1.3) : 0;
-    const headerH = titleH + subH + dmm(D.headerGap);
-    const items = item.items ?? [];
-    const H = dmm(D.panelPadTop + D.panelPadBottom) + headerH + items.length * rowH;
-    return { W, H, rowH, titleH, headerH, titleBand: dmm(D.panelPadTop) + titleH + dmm(D.headerGap / 3), dmm, items };
-  }
+  levelLayout(item) { return catalogLevelLayout(this.T, this.distance, item); }
 
   // Opt in during scene preparation, before input/rendering starts. Warm
   // static catalog window shapes so a click never runs tessellation.
@@ -408,6 +416,18 @@ export class PackagingPanel extends THREE.Group {
     });
 
     const level = { item, group, panel, title, corners, moves, surface, rows, hoverGroup: new HoverGroup(rows), separators, size: { W, H, titleBand } };
+    if (this.showCloseButton && levelIndex > 0) {
+      const size = D.rowHeight;
+      const button = new Button(T, { icon: 'x', shape: 'circle', width: size, height: size, thickness: 'thin', distance: dist });
+      button.name = 'Close current pane';
+      button.position.set(W / 2 - dmm(D.panelPadding) - button.w / 2, (H / 2 + listTop) / 2, panel.t);
+      // A fresh press may land while this parent is still returning to the
+      // front. Judge the owner's release and retreat in the acquired frame.
+      button.addEventListener('press', () => { button.inputCaptureInverse = button.matrixWorld.clone().invert(); });
+      button.addEventListener('select', () => this.dismissFront(level));
+      level.closeButton = button;
+      group.add(button);
+    }
     // Q78 selected endpoints apply to this list footprint only.
     if(rows.length && DEFAULTS.listSurfaceOpacity)
       level.listOpacity=new ListSurfaceOpacity(panel.skin,rows,DEFAULTS.listSurfaceOpacity);
@@ -507,6 +527,17 @@ export class PackagingPanel extends THREE.Group {
         r.continuingOwner=continuing && r.enabled ? r.pressOwner : null;
         r.inputCaptureInverse=r.continuingOwner ? r.navigationClaim.inverse : null;
       });
+      if (l.closeButton) {
+        const button = l.closeButton;
+        const available = l.rowsEnabled && !this.palmPush && !owner;
+        if (button.enabled && !available) {
+          button.probes = [];
+          button.updatePress(0);
+        }
+        if (!button.press.pressed) button.inputCaptureInverse = null;
+        button.enabled = available;
+        button.visible = l.rowsEnabled && l.group.visible;
+      }
       l.panel.enabled = l.panelEnabled && !l.closing && !this.palmPush && !owner;
       [l.surface, ...l.corners].forEach(h => { h.enabled = l === this.levels.at(-1) && !l.closing && !this.palmPush && (!owner || owner === h); });
     }
@@ -524,6 +555,7 @@ export class PackagingPanel extends THREE.Group {
     if (this.palmPush || this.controls.held) this.cancelSelections();
     this.collectingSelections=true;
     for (const l of this.stack.all) {
+      l.closeButton?.update(dt);
       l.panel.update(dt);
       // A child may be grabbed while it is still emerging from its parent.
       // Preserve capture; bound only the backward bend by actual clearance.
@@ -585,6 +617,7 @@ export class PackagingPanel extends THREE.Group {
       l.rearOpacity = (l.rearOpacity ?? opacityTarget) + (opacityTarget - (l.rearOpacity ?? opacityTarget)) * (1 - Math.exp(-dt / .12));
       setGroupOpacity(l.group, clamp(c.opacity, 0, 1), clamp(c.dim, 0, 1), clamp(c.back, 0, 1),
         l.rearOpacity, { fullRearContent: true, manipulationOpacity: this.manipulationOpacity });
+      if (l.closeButton) l.closeButton.visible = l.rowsEnabled && l.group.visible;
       [...l.moves, ...l.corners].forEach(h => {
         h.visible = l === this.levels.at(-1) && !l.closing;
         h.affordance.visible = h.body.visible = h.visible && (h.hovered || !!h.grab);

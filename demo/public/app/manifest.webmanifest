@@ -1,0 +1,15 @@
+{
+  "id": "/app/",
+  "name": "Contour · Room planner",
+  "short_name": "Room planner",
+  "description": "Explore the same room with Contour or Flat controls.",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#17202b",
+  "theme_color": "#17202b",
+  "icons": [
+    {"src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

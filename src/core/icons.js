@@ -16,6 +16,7 @@ import i_rotate3d from 'lucide-static/icons/rotate-3d.svg?raw';
 import i_move3d from 'lucide-static/icons/move-3d.svg?raw';
 import i_lock from 'lucide-static/icons/lock.svg?raw';
 import i_trash2 from 'lucide-static/icons/trash-2.svg?raw';
+import i_x from 'lucide-static/icons/x.svg?raw';
 import i_plus from 'lucide-static/icons/plus.svg?raw';
 import i_sun from 'lucide-static/icons/sun.svg?raw';
 import i_ruler from 'lucide-static/icons/ruler.svg?raw';
@@ -51,6 +52,7 @@ export const ICONS = {
   'lock': i_lock,
   'trash-2': i_trash2,
   'plus': i_plus,
+  'x': i_x,
   'sun': i_sun,
   'ruler': i_ruler,
   'mail': i_mail,

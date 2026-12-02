@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17202b"><meta name="description" content="Room planner with Contour and Flat interfaces. Switch modes in the browser or in XR.">
+<title>Contour · Room planner</title>
+<link rel="manifest" href="/app/manifest.webmanifest"><link rel="icon" type="image/png" href="/app/icon-192.png"><link rel="apple-touch-icon" href="/app/icon-192.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header id="app-header">
+ <div class="brand"><img src="/app/icon.svg" width="34" height="34" alt=""><div><strong>Room planner</strong><span id="current-mode">Contour</span></div></div>
+ <nav aria-label="Interface mode"><button id="contour" aria-pressed="true">Contour</button><button id="flat" aria-pressed="false">Flat</button></nav>
+ <div class="actions"><button id="reset">Reset room</button><button id="xr" disabled>Checking XR…</button><button id="reload" title="Load the latest app version at this address">Reload app</button><button id="phone" title="Use a phone on the same network as a pointer">Pair phone</button><form id="voice-form" class="voice"><label for="voice-text" class="sr-only">Command in Korean</label><input id="voice-text" lang="ko" placeholder="예: 뒤로" autocomplete="off"><button type="submit">Run</button><button type="button" id="speak" title="On-device Korean speech only">Speak</button></form><details id="help"><summary>Controls</summary><p>Switch modes freely. Each switch starts a fresh room; only your last mode is remembered. Selecting the current mode keeps your room.</p><p>Mouse: click controls, drag window and Dock handles, and drag empty space to look around. Use ← → to turn.</p><p id="mode-help"></p><p>Hands: touch actions directly; pinch supported window/Dock grips. At a distance, aim and use the browser’s select gesture. Controllers: aim and hold/release the trigger for actions or dragging. Near a control, the tracked grip point can touch or grab it. Hand tracking is optional. The Contour / Flat / Reset bar stays above your view in XR. Switching does not leave XR.</p><p>Desk (AR passthrough only, where the browser grants anchors): place the Catalog where you want it, choose <b>Set desk</b>, hold a controller or pinch at your desk corner and press select. In a later session choose <b>Open on desk</b>; the Catalog appears only after the browser finds that saved desk. Moving the Catalog by hand leaves the desk saved; Reset room does not forget it, <b>Forget desk</b> does.</p><p>Phone pointer (prototype): choose <b>Pair phone</b>, open the shown address on a phone on the same network and enter the 4-digit code (one use, 2 minutes). In XR, drag on the phone to move the white cursor and tap to select; Rotation adds the phone's turn and tilt after a Recenter. Holding a hand or controller selection is never taken over by the phone.</p><p>Voice (prototype): type or say a Korean command, e.g. “뒤로” or “내 책상 위에 카탈로그 열어줘”. Speak uses on-device Korean recognition only and tells you when it is unavailable. Opening on the desk works only while the saved desk is found in this session; otherwise the Catalog stays where it is.</p><p>Quest library: in Browser, open ⋯ and choose “Add this page to your library” once. The same entry opens future updates while this Mac is running on the same network.</p></details></div>
+</header>
+<p id="log" role="status" aria-live="polite"></p>
+<p id="loading" role="status">Loading the room…</p>
+<script type="module" src="./main.js"></script>
+</body></html>

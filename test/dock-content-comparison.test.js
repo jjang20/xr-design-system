@@ -85,9 +85,10 @@ test('simultaneous independent releases have deterministic order without duplica
 for(const action of ['reset','dispose'])test(`synchronous ${action} cancels queued callback opening`,()=>{
  const r=rig();try{r.view.addEventListener('select',()=>r.view[action]());r.click(r.target('contour',0));assert.equal(r.view.snapshot().contour,null);}finally{r.view.dispose();}
 });
-test('scope excludes manipulation, disposal removes listeners and preserves borrowed photo texture',()=>{
+test('Q124 manipulation is in scope (R8); disposal removes listeners and preserves borrowed photo texture',()=>{
  const photo=new THREE.Texture();let disposed=0;photo.addEventListener('dispose',()=>disposed++);const r=rig({photoTexture:photo}),src=r.input.xr[0],before=src.ray._listeners.selectstart.length;
- assert.equal(r.view.sides.contour.dock.shelf.enabled,false);assert.equal(r.view.sides.contour.dock.handle.enabled,false);assert.ok(r.view.sides.contour.dock.shelf.visible&&r.view.sides.contour.dock.handle.visible);
+ assert.equal(r.view.sides.contour.dock.shelf.enabled,true);assert.equal(r.view.sides.contour.dock.handle.enabled,true);assert.ok(r.view.sides.contour.dock.shelf.visible&&r.view.sides.contour.dock.handle.visible);
+ assert.equal(r.view.sides.flat.ends.length,2);assert.ok(r.view.sides.flat.handle.enabled);
  r.click(r.target('flat',3));r.click(r.target('contour',3));r.view.dispose();assert.equal(disposed,0);assert.ok(src.ray._listeners.selectstart.length<before);assert.equal(r.input.collect().items.length,0);photo.dispose();
 });
 for(const side of ['flat','contour'])test(`${side} native joint contact and tracking loss are independent of pinch events`,()=>{
