@@ -4,12 +4,13 @@
 // With --eval it also renders the eval passes (masks, features switched off)
 // into shots/match/eval/ and scores them: python3 scripts/match_eval.py.
 import { createServer } from 'vite';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const executablePath = process.env.CHROMIUM_PATH ?? ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome'].find(existsSync);
-const server = await createServer({ configFile: new URL('../vite.config.js', import.meta.url).pathname, logLevel: 'error' });
+const server = await createServer({ configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)), logLevel: 'error' });
 await server.listen(0);
 const browser = await chromium.launch({ executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];

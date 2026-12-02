@@ -2,13 +2,14 @@
 // component in a few states to shots/. Fails if the page logs an error.
 // Run: npm run shot   (set CHROMIUM_PATH if Chromium is somewhere else)
 import { createServer } from 'vite';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { mkdirSync, existsSync } from 'node:fs';
 
 const executablePath = process.env.CHROMIUM_PATH
   ?? ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome'].find(existsSync);
 
-const server = await createServer({ configFile: new URL('../vite.config.js', import.meta.url).pathname, logLevel: 'error' });
+const server = await createServer({ configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)), logLevel: 'error' });
 await server.listen(0);
 const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

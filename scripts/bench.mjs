@@ -1,12 +1,13 @@
 // Renders the bench (demo/bench.html) in each state the arena bar judges,
 // at a fixed framing, to shots/bench/. Run: npm run bench
 import { createServer } from 'vite';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { mkdirSync, existsSync } from 'node:fs';
 
 const executablePath = process.env.CHROMIUM_PATH
   ?? ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome'].find(existsSync);
-const server = await createServer({ configFile: new URL('../vite.config.js', import.meta.url).pathname, logLevel: 'error' });
+const server = await createServer({ configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)), logLevel: 'error' });
 await server.listen(0);
 const browser = await chromium.launch({ executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });

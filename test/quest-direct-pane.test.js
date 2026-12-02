@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
-const root=new URL('../',import.meta.url).pathname.replace(/\/$/,'');
+import {pathToFileURL,fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url)).replace(/[\\/]$/,'');
 const THREE=await import(pathToFileURL(root+'/node_modules/three/build/three.module.js'));
 const {createTokens,PackagingPanel,InputSystem}=await import(pathToFileURL(root+'/src/index.js'));
 const T=createTokens(JSON.parse(readFileSync(root+'/tokens.json'))),dt=1/60;

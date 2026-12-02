@@ -1,12 +1,13 @@
 // Renders the Catalog at 6K (6144 x 3456) in three states: rest, hover,
 // pressed. Run: node scripts/still6k.mjs "hover=emboss&view=front" name
 import { createServer } from 'vite';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { mkdirSync, existsSync } from 'node:fs';
 
 const [query = '', name = 'still'] = process.argv.slice(2);
 const executablePath = process.env.CHROMIUM_PATH ?? ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome'].find(existsSync);
-const server = await createServer({ configFile: new URL('../vite.config.js', import.meta.url).pathname, logLevel: 'error' });
+const server = await createServer({ configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)), logLevel: 'error' });
 await server.listen(0);
 const browser = await chromium.launch({ executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 // 1536 x 864 CSS px at 4x = 6144 x 3456 device px (6K, 16:9).
