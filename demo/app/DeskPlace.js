@@ -156,10 +156,11 @@ export class DeskPlace extends THREE.EventDispatcher {
   }
   // The saved desk as the voice context sees it, from this session only.
   // 'ready' only while its anchor was tracked in the latest frame.
-  voicePlaces() {
+  // `lang` only picks the label shown in a "Which desk?" question.
+  voicePlaces(lang) {
     const read = readDeskRecord(this.storage);
     if (read.status === 'none' || read.status === 'storage-error') return [];
-    const place = status => [{ id: 'desk', kind: 'desk', label: '내 책상', aliases: ['책상', '내 책상', '데스크', 'desk'], status }];
+    const place = status => [{ id: 'desk', kind: 'desk', label: String(lang ?? '').toLowerCase().startsWith('en') ? 'My desk' : '내 책상', aliases: ['책상', '내 책상', '데스크', 'desk'], status }];
     if (read.status === 'corrupt') return place('invalid');
     if (!this.xr) return place('untracked');
     if (this.xr.support.state === 'unsupported') return place(this.xr.support.reason === 'AnchorsNotGranted' ? 'denied' : 'untracked');

@@ -79,24 +79,32 @@ Evidence: `test/app-phone.test.js` covers the relay over real local sockets, gyr
 
 ## Voice and text commands (R4 wiring)
 
-I3's module `demo/app/voice/` (PB-accepted: interpret `b4384bca`, VoiceCommands `604e49c1`, localSpeech `7c4065a2`, index `5489fdd4`) is used unchanged and wired by `demo/app/AppVoice.js`. Typed commands (2D header field) and **Speak** (2D header and a 3D button beside the mode bar) reach the same path. Speak uses on-device `ko-KR` recognition only and reports when it is unavailable; there is no remote fallback. The blind study has none of this.
+I3's module `demo/app/voice/` (PB-accepted: interpret `b4384bca`, VoiceCommands `604e49c1`, localSpeech `7c4065a2`, index `5489fdd4`) is used unchanged and wired by `demo/app/AppVoice.js`. Typed commands (2D header field) and **Speak** (2D header and a 3D button beside the mode bar) reach the same path. Speak uses on-device recognition only and reports when it is unavailable; there is no remote fallback. The blind study has none of this.
 
-- **뒤로 (Back).** The current, visible, idle Catalog's own `back()` runs once, one level, on the same Catalog. At root, while it is held, or while the Flat menu hides it, nothing runs and the module's reason is shown.
-- **Open on the desk.**
+**Language.** The app runs in `VOICE_LANG` from `demo/app/voice/lang.js`, currently `en-US` for the 12/4 demo. `AppSession` passes it to `AppVoice` (option `voiceLang` overrides it, e.g. `'ko-KR'`). The command grammar, the recognizer language, every status and question line, the Speak label and the labels a question shows (`Catalog`, `My desk`) follow that one setting. The Korean grammar and copy remain in the module as a regression path. The 2D header copy (input `lang`, label, example, Speak text and title, Controls help) comes from `demo/app/voiceCopy.js` and follows the same setting. Catalog names are per language: Korean keeps the original list, English adds only `furniture catalog`.
+
+- **Back** (“Go back”, “Back to the previous screen”). The current, visible, idle Catalog's own `back()` runs once, one level, on the same Catalog. At root, while it is held, or while the Flat menu hides it, nothing runs and the module's reason is shown.
+- **Open on the desk** (“Open the catalog on my desk”, “Bring up the catalog on my desk”).
   - The live place id is `desk`, from the saved R2 record.
   - At XR start the saved handle is restored without placing anything. The desk is `ready` only while its anchor was tracked in this session's latest frame. Only then is the same Catalog placed at anchor pose × offset and shown, and only that counts as success.
   - Otherwise (`untracked`, `restoring`, `missing`, `denied`, `invalid`) nothing moves or hides, and no search starts.
   - A search that has only been started (`accepted`/`searching`) is never reported as a success. There is no viewer-relative fallback.
-- **Mode.** “플랫/컨투어 모드로 바꿔줘” calls `app.request(mode)`.
-- **Lifetimes.** The scope is the XR session, the current view and a reference-space counter. A view replacement, XR start/end or recenter retires open utterances and questions. Speech is cancelled on XR end, on a hidden session and on window blur.
+- **Mode.** “Switch to flat/contour mode” calls `app.request(mode)`.
+- **Questions.** When a command needs one more detail (e.g. “Where should I open it?”), the question waits for one answer. In XR the status line under Speak shows the question with a quieter second line, “Press Speak to answer.” (module `answerHint`), because answering needs another Speak press. In 2D the status reads “… Type your answer or press Speak.” because the header field also answers. The hint leaves with the question (answer, Speak pressed, expiry or a view change).
+- **Lifetimes.** A request begun before any app change never runs after it. One seam, `AppSession.interruptInput(reason)`, voids pointer and hand presses, the phone, window motion and voice together, and every transition goes through it: Flat Dock menu open/close, mode switch and Reset (voice reported last, after the fresh view's empty notice), immersive on/off, XR end, reference-space reset, session hidden/shown and viewer pose lost/back. XR start goes through the voice session scope. Desk events (registration, cancel, forget, placement, loss) and Catalog page moves (open/back) report a change as well. Each frame `AppVoice.observe()` compares what voice acts on (view, Catalog, page path, shown, held or pushed) and counts any change no event reported. Each utterance also remembers that state and the change count, and the executor rejects it as `stale` if either differs. Desk tracking (ready/untracked) is not a change: it can flicker per frame, and Open re-checks it when it runs. Speech is cancelled on XR end, on a hidden session and on window blur. A Speak still starting never reports over newer typed input.
 
 Evidence: `test/app-voice-wiring.test.js` (Node, real AppSession) covers:
 - Back once in both modes, plus root, busy and hidden;
 - two phrasings opening on the tracked desk in both modes, at the exact desk pose, placed once;
 - five not-ready cases leaving the window untouched;
-- stale utterances after a mode switch or recenter, the mode command, and the no-recognizer report.
+- stale utterances after a mode switch or recenter, the mode command, and the no-recognizer report;
+- the English setting end to end (recognizer `en-US` with `processLocally`, Speak label, status lines, question labels) and one Korean regression path with `voiceLang: 'ko-KR'`;
+- a final “go back” from a capture begun on the root page running nothing after the Catalog moved to Sofas (row select, direct page change, there and back; both modes), then a fresh Speak running once;
+- per-language Catalog names and the 2D voice copy in both languages;
+- the answer hint for a waiting question in XR and 2D, in both languages, and its removal when the question ends;
+- every transition above while listening, one way and round trip, in Flat and Contour and both languages: the earlier request runs 0 times and a new Speak runs once on its first try; and a Speak still starting never covering a newer typed question.
 
-Not verified: Quest Browser Web Speech, `processLocally`, the `ko-KR` pack, microphone permission, recognition accuracy and latency.
+Not verified: Quest Browser Web Speech, `processLocally`, an on-device `en-US` pack, microphone permission, recognition accuracy and latency, and how the English status line wraps on the Quest display. In the desktop render the 3D status line (0.20 m wide, 8.5 mm type) wraps most failure lines onto two lines and the longest onto three.
 
 ## Catalog window push (R3 wiring, comparison mode)
 

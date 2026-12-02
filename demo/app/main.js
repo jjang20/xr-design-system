@@ -4,6 +4,7 @@ import { createTokens, InputSystem, unlockAudio } from '../../src/index.js';
 import { loadBackdrop } from '../backdrop.js';
 import { fitRoomCamera } from '../study/viewport.js';
 import { AppSession } from './AppSession.js';
+import { applyVoiceCopy, voiceLogText } from './voiceCopy.js';
 import { watchSessionVisibility, PoseGuard } from './xrLifecycle.js';
 
 const $ = id => document.getElementById(id), T = createTokens(tokenJson);
@@ -52,10 +53,13 @@ const qa = new URLSearchParams(location.search).get('qa');
 if (qa === 'row' || qa?.startsWith('row:')) app.enableRowQA(qa.slice(4) || 'Chairs');
 // R3 comparison only: /app/?push=assist turns a Catalog move release into a push.
 if (new URLSearchParams(location.search).get('push') === 'assist') app.setWindowPush('assist');
-// R4: typed commands share the voice path; Speak uses on-device ko-KR only.
-app.addEventListener('voice', e => { if (e.text !== null) $('log').textContent = e.text; });
+// R4: typed commands share the voice path; Speak uses on-device recognition
+// only, in the app's voice language (VOICE_LANG, en-US).
+let voiceCopy = null; // set below, once the 2D copy is applied
+app.addEventListener('voice', e => { if (e.text !== null) $('log').textContent = voiceCopy ? voiceLogText(e, voiceCopy) : e.text; });
 $('voice-form').onsubmit = event => { event.preventDefault(); const text = $('voice-text').value.trim(); if (text) app.voice.submitText(text); $('voice-text').value = ''; };
 $('speak').onclick = () => app.voice.listen();
+voiceCopy = applyVoiceCopy($, app.voice.lang); // 2D copy follows the voice language
 $('phone').onclick = () => app.phone.status.state === 'off' ? app.phone.pair() : app.phone.unpair();
 syncMode();
 for (const mode of ['contour', 'flat']) $(mode).onclick = () => app.request(mode);

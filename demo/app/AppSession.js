@@ -62,7 +62,7 @@ class ModeBar extends THREE.Group {
 }
 
 export class AppSession extends THREE.EventDispatcher {
-  constructor({ T, scene, input, camera, setBrightness, setMenuOpen, storage }) {
+  constructor({ T, scene, input, camera, setBrightness, setMenuOpen, storage, voiceLang }) {
     super();
     Object.assign(this, { T, scene, input, camera, setBrightness, setMenuOpen, storage });
     this.inputPolicy = input ? new AppInputPolicy(input) : null;
@@ -96,6 +96,9 @@ export class AppSession extends THREE.EventDispatcher {
     this.desk.addEventListener('desk', ({ type, target, ...status }) => {
       this.deskChrome.setStatus({ ...status, cancellable: this.desk.cancellable, busy: this.desk.busy && this.desk.reg.state !== 'marking' });
       this.dispatchEvent({ type: 'desk', ...status });
+      // Desk registration, forgetting, placement and its loss change where
+      // or whether the Catalog is shown.
+      this.voice?.noteChange(`desk-${status.state}`);
     });
     this.raycaster = new THREE.Raycaster();
     this.adapter = new HierarchyInput(input,
@@ -139,10 +142,10 @@ export class AppSession extends THREE.EventDispatcher {
     this.mode = isMode(saved) ? saved : 'contour';
     this.replace();
     // R4: voice/text commands on the same app actions (I3 module, I1 wiring).
-    this.voice = new AppVoice({ app: this });
-    this.voiceChrome = new VoiceChrome(T, () => this.voice.listen());
+    this.voice = new AppVoice({ app: this, ...(voiceLang ? { lang: voiceLang } : {}) }); // default: VOICE_LANG (en-US)
+    this.voiceChrome = new VoiceChrome(T, () => this.voice.listen(), { lang: this.voice.lang });
     this.voiceChrome.visible = false; scene.add(this.voiceChrome);
-    this.addEventListener('voice', e => { if (e.text !== null) this.voiceChrome.setText(e.text); });
+    this.addEventListener('voice', e => { if (e.text !== null) this.voiceChrome.setText(e.text, { answer: !!e.awaitingAnswer }); });
   }
   // Commands from select callbacks are flushed after traversing the old view.
   // This avoids disposed-target callbacks acting on the replacement scene.
@@ -155,6 +158,18 @@ export class AppSession extends THREE.EventDispatcher {
   // speech: { action: 'open', target: 'catalog', place: 'desk' }, or
   // { action: 'register' | 'forget' | 'cancel', place: 'desk' }.
   command(cmd) { return this.desk.command(cmd); }
+  // The one seam for app transitions that void input already in progress:
+  // pointer and hand presses, the phone, window motion and voice. Every
+  // transition that changes what a command acts on, or whether it is shown,
+  // comes through here, so a new transition cannot leave one of them out.
+  // `reset`/`motion` keep the earlier per-transition choices; voice is always
+  // included except where replace() reports it last on purpose.
+  interruptInput(reason, { reset = true, motion = true, voice = true } = {}) {
+    if (reset) this.input?.reset();
+    this.phone?.cancel(reason, { scene: true });
+    if (motion) this.motion?.cancel(reason);
+    if (voice) this.voice?.noteChange(reason);
+  }
   // Session hidden or viewer pose lost (once per transition): cancel every
   // in-progress press, capture and window hold without a release, and make
   // held selects release before they can press again. Paths, results and
@@ -166,7 +181,7 @@ export class AppSession extends THREE.EventDispatcher {
     if (this.suspension) this.suspension[reason === 'pose' ? 'pose' : 'hidden'] = false;
     // A new phone generation on return too: a phone contact that began
     // before or during the interruption never commits, even with no frame.
-    this.phone?.cancel(`resume-${reason}`, { scene: true });
+    this.interruptInput(`resume-${reason}`, { reset: false, motion: false });
     // Fully back: this resume already issued the new generation; the next
     // frame must not issue another and void fresh taps sent in between.
     if (this.phone && !this.suspended) this.phone.wasLive = true;
@@ -174,9 +189,7 @@ export class AppSession extends THREE.EventDispatcher {
   }
   suspendInput(reason) {
     (this.suspension ??= { hidden: false, pose: false })[reason === 'pose' ? 'pose' : 'hidden'] = true;
-    if (reason === 'hidden') this.voice?.cancel();
-    this.phone?.cancel(reason, { scene: true }); // at the event, not at the next frame
-    this.input?.reset();
+    this.interruptInput(reason, { motion: false }); // at the event, not at the next frame
     for (const b of [...(this.view?.buttons ?? []), ...this.bar.buttons, ...this.deskChrome.buttons, ...(this.voiceChrome?.buttons ?? [])]) {
       if (!b.press?.pressed) continue;
       b.consumeProbes?.(); b.updatePress?.(0); b.clearHoverFeedback?.();
@@ -219,8 +232,8 @@ export class AppSession extends THREE.EventDispatcher {
     return this.rowQA.enable(label);
   }
   beginXRSession(session, mode) { this.voice?.setSession(session); return this.desk.beginSession(session, mode); }
-  endXRSession() { this.suspension = { hidden: false, pose: false }; this.voice?.setSession(null); this.desk.endSession(); this.deskChrome.setMarkers([]); this.deskChrome.visible = false; this.phone?.cancel('xr-end', { scene: true }); this.motion.cancel('xr-end'); }
-  noteReferenceReset() { this.voice?.noteReferenceReset(); this.desk.noteReferenceReset(); if (this.phone) { this.phone.cancel('reference-reset', { scene: true }); this.phone.base = null; } this.motion.cancel('reference-reset'); }
+  endXRSession() { this.suspension = { hidden: false, pose: false }; this.voice?.setSession(null); this.desk.endSession(); this.deskChrome.setMarkers([]); this.deskChrome.visible = false; this.interruptInput('xr-end', { reset: false }); }
+  noteReferenceReset() { this.voice?.noteReferenceReset(); this.desk.noteReferenceReset(); if (this.phone) this.phone.base = null; this.interruptInput('reference-reset', { reset: false }); }
   // R3 comparison mode: 'off' (every release stays) or 'assist' (a move
   // release pushes). Not a product default.
   setWindowPush(mode) { this.motion.setMode(mode); }
@@ -240,7 +253,8 @@ export class AppSession extends THREE.EventDispatcher {
   stepPhone(head, live, now) { this.phone?.step({ head, live: live && this.immersive && !this.suspended, now }); }
   replace(reason) {
     this.viewGen++;
-    this.input?.reset(); this.phone?.cancel('replace', { scene: true }); this.motion?.cancel(reason === 'reset' ? 'reset' : 'replace');
+    // Voice is reported last (below), after the fresh view's empty notice.
+    this.interruptInput(reason === 'reset' ? 'reset' : 'replace', { voice: false });
     this.bar.cancel(); this.deskChrome.cancel();
     if (reason === 'reset') this.desk.cancel('reset'); // registration stays saved
     this.view?.dispose();
@@ -250,7 +264,8 @@ export class AppSession extends THREE.EventDispatcher {
     this.scene.add(view);
     if (this.immersive) this.placeRoom(this.currentHead);
     this.desk.bindView();
-    view.addEventListener('menu', () => { this.input?.reset(); this.phone?.cancel('menu', { scene: true }); this.motion.cancel('menu'); });
+    // Flat Dock menu, both ways: it hides or shows the Catalog (review 13).
+    view.addEventListener('menu', () => this.interruptInput('menu'));
     this.motion.bindView();
     view.addEventListener('notice', event => {
       if (this.view === view) this.dispatchEvent({ type: 'notice', text: event.text });
@@ -261,13 +276,13 @@ export class AppSession extends THREE.EventDispatcher {
     this.dispatchEvent({ type: 'mode', mode: this.mode });
     // Last: a replaced view retires open utterances and questions, and its
     // cancel message must not be cleared by the fresh view's empty notice.
-    this.voice?.syncScope();
+    this.voice?.noteChange(reason ?? 'view');
   }
   setImmersive(active, head = this.currentHead) {
     this.currentHead = head;
     this.immersive = active;
     this.bar.visible = active;
-    this.input?.reset(); this.phone?.cancel('immersive', { scene: true }); this.motion.cancel('immersive');
+    this.interruptInput('immersive');
     this.bar.cancel(); this.deskChrome.cancel();
     if (active) { this.bar.place(head); this.placeRoom(head); }
     this.syncDeskChrome();
@@ -339,6 +354,7 @@ export class AppSession extends THREE.EventDispatcher {
     if (this.voiceChrome?.visible) this.voiceChrome.update(dt);
     this.voice?.update();
     this.desk.afterUpdate();
+    this.voice?.observe(); // a hold, push or visibility change no event reported
     if (this.pending) {
       const action = this.pending;
       this.pending = null;

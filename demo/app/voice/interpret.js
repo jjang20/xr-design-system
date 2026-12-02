@@ -1,4 +1,8 @@
-// Korean command interpretation for the Room planner app (R4).
+// Command interpretation for the Room planner app (R4).
+//
+// `policy.lang` picks the grammar: 'ko-KR' (the default when omitted, so
+// existing callers are unchanged) or 'en-US' (interpretEn.js). This file
+// holds the Korean grammar; resolution shared by both is in resolve.js.
 //
 // Pure: it reads a context snapshot (targets, places, exposed actions) and
 // returns exactly one of
@@ -13,6 +17,9 @@
 // recognized only when the whole utterance fits one grammar, so a lone
 // "뒤로" inside "책상 뒤로 옮겨" never becomes Back.
 import { QUESTION_PROMPTS } from './messages.js';
+import { langFamily } from './lang.js';
+import { resolveParsed, resolveAnswer, resolveTargetAnswer, resolvePlaceAnswer, unsupported } from './resolve.js';
+import { interpretUtteranceEn, interpretAnswerEn } from './interpretEn.js';
 
 export const DEFAULT_POLICY = Object.freeze({
   // 'ask': "거기"/no place asks where, even with one desk.
@@ -70,11 +77,6 @@ const BACK_CORE = [
 ].join('|');
 const MODE = /^(?:모드를|모드)?(?:(?<flat>플랫|flat|평면)|(?<contour>컨투어|contour))(?:모드|화면|버전|방식)?(?:으로|로)?(?:바꿔(?:요)?|바꾸자|바꿀래(?:요)?|전환(?:해(?:요)?|하자|할래(?:요)?)?|변경(?:해(?:요)?|하자)?|해(?:요)?|하자|켜(?:요)?|가(?:요|자)?|돌려(?:요)?|써(?:요)?|쓰자)$/;
 
-const intent = value => ({ type: 'intent', intent: value });
-const unsupported = reason => ({ type: 'unsupported', reason });
-const cancel = reason => ({ type: 'cancel', reason });
-const failure = (reason, place) => (place === undefined ? { type: 'failure', reason } : { type: 'failure', reason, place });
-
 function normalize(text) {
   const raw = String(text ?? '').normalize('NFC').trim().toLowerCase();
   let core = compactOf(raw.replace(LEADING_FILLER, ''));
@@ -99,10 +101,6 @@ function stripModifiers(s) {
 
 function targetAliases(target) {
   return [target.label, ...(target.aliases ?? [])].map(compactOf).filter(Boolean);
-}
-
-function targetsForAlias(ctx, alias) {
-  return (ctx.targets ?? []).filter(t => targetAliases(t).includes(alias));
 }
 
 // "창가 쪽" and "창가" name the same side.
@@ -162,119 +160,15 @@ function parse(text, ctx) {
   return { kind: 'unknown', core };
 }
 
-function readyOr(place) {
-  return place.status === 'ready' ? { place } : failure(`place-${place.status ?? 'invalid'}`, place.id);
-}
+const LEX = { prompts: QUESTION_PROMPTS, targetAliases, placeKeys };
 
-function askPlace(candidates, prompt, ref, pending) {
-  if (!candidates.some(p => p.status === 'ready')) {
-    const statuses = new Set(candidates.map(p => p.status ?? 'invalid'));
-    return failure(statuses.size === 1 ? `place-${[...statuses][0]}` : 'place-unavailable');
-  }
-  return {
-    type: 'question', slot: 'place', prompt,
-    options: candidates.map(p => ({ id: p.id, label: p.label, status: p.status })),
-    pending: { ...pending }, resume: { place: ref, candidates },
-  };
-}
-
-function askTarget(candidates, prompt, pending, place) {
-  return {
-    type: 'question', slot: 'target', prompt,
-    options: candidates.map(t => ({ id: t.id, label: t.label })),
-    pending: { ...pending }, resume: { place, candidates },
-  };
-}
-
-function resolvePlace(ctx, ref, policy, pending) {
-  const all = (ctx.places ?? []).filter(p => !p.kind || p.kind === 'desk');
-  if (ref.ref === 'id') {
-    const place = all.find(p => p.id === ref.id);
-    return place ? readyOr(place) : failure('candidate-gone');
-  }
-  if (ref.ref === 'named') {
-    const hits = all.filter(p => placeKeys(p).some(k => ref.variants.includes(k)));
-    if (!hits.length) return failure('place-missing');
-    return hits.length === 1 ? readyOr(hits[0]) : askPlace(hits, QUESTION_PROMPTS.place, ref, pending);
-  }
-  if (!all.length) return failure('place-missing');
-  const unspecified = ref.ref === 'deictic' || ref.ref === 'omitted';
-  if (unspecified && policy.unspecifiedPlace !== 'sole') return askPlace(all, QUESTION_PROMPTS.where, ref, pending);
-  if (all.length === 1) return readyOr(all[0]);
-  return askPlace(all, unspecified ? QUESTION_PROMPTS.where : QUESTION_PROMPTS.place, ref, pending);
-}
-
-function resolveOpen(ctx, parsed, policy, defaults = {}) {
-  if (!ctx.actions?.open) return unsupported('unavailable');
-  const targets = ctx.targets ?? [];
-  let target;
-  if (parsed.targetAlias) {
-    const named = targetsForAlias(ctx, parsed.targetAlias);
-    if (!named.length) return unsupported('not-found');
-    const hits = named.filter(t => t.openable !== false); // naming a target does not make it openable
-    if (!hits.length) return unsupported('unavailable');
-    if (hits.length > 1) return askTarget(hits, QUESTION_PROMPTS.target, { action: 'open' }, parsed.place);
-    [target] = hits;
-  } else if (defaults.target) {
-    target = targets.find(t => t.id === defaults.target);
-    if (!target) return failure('candidate-gone');
-    if (target.openable === false) return unsupported('unavailable'); // live state at answer time
-  } else {
-    const openable = targets.filter(t => t.openable !== false);
-    if (!openable.length) return unsupported('unavailable');
-    if (openable.length > 1) return askTarget(openable, QUESTION_PROMPTS.target, { action: 'open' }, parsed.place);
-    [target] = openable;
-  }
-  if (target.busy) return unsupported('busy');
-  const placed = resolvePlace(ctx, parsed.place ?? { ref: 'omitted' }, policy, { action: 'open', target: target.id });
-  return placed.type ? placed : intent({ action: 'open', target: target.id, place: placed.place.id });
-}
-
-function resolveBack(ctx, parsed, defaults = {}) {
-  if (!ctx.actions?.back) return unsupported('unavailable');
-  const navigable = (ctx.targets ?? []).filter(t => t.navigable !== false && typeof t.depth === 'number');
-  let target;
-  if (parsed.targetAlias) {
-    const hits = targetsForAlias(ctx, parsed.targetAlias).filter(t => navigable.includes(t));
-    if (!hits.length) return unsupported('not-found');
-    if (hits.length > 1) return askTarget(hits, QUESTION_PROMPTS.backTarget, { action: 'back' });
-    [target] = hits;
-  } else if (defaults.target) {
-    target = navigable.find(t => t.id === defaults.target);
-    if (!target) return failure('candidate-gone');
-  } else {
-    if (!navigable.length) return unsupported('unavailable');
-    const pool = navigable.length === 1 ? navigable : navigable.filter(t => t.visible !== false);
-    if (!pool.length) return unsupported('hidden');
-    if (pool.length > 1) return askTarget(pool, QUESTION_PROMPTS.backTarget, { action: 'back' });
-    [target] = pool;
-  }
-  if (target.visible === false) return unsupported('hidden');
-  if (target.busy) return unsupported('busy');
-  if (!(target.depth > 0)) return unsupported('at-root');
-  return intent({ action: 'back', target: target.id });
-}
-
-function resolve(parsed, ctx, policy, defaults) {
-  switch (parsed.kind) {
-    case 'empty': return unsupported('empty');
-    case 'quoted': return unsupported('quoted');
-    case 'cancel': return cancel('cancel');
-    case 'correction': return cancel('correction');
-    case 'negated': return cancel('negated');
-    case 'relation': return unsupported('relation');
-    case 'compound': return unsupported('compound');
-    case 'delete': return unsupported(ctx.actions?.delete ? 'unknown' : 'disabled');
-    case 'mode': return ctx.actions?.mode ? intent({ action: 'mode', mode: parsed.mode }) : unsupported('unavailable');
-    case 'back': return resolveBack(ctx, parsed, defaults);
-    case 'open': return resolveOpen(ctx, parsed, policy, defaults);
-    default: return unsupported('unknown');
-  }
-}
-
+// `policy.lang` (default 'ko-KR') selects the language; the rest of the
+// policy is shared.
 export function interpretUtterance(text, context, policy) {
   const ctx = context ?? {};
-  return resolve(parse(text, ctx), ctx, { ...DEFAULT_POLICY, ...policy });
+  const pol = { ...DEFAULT_POLICY, ...policy };
+  if (langFamily(pol.lang) === 'en') return interpretUtteranceEn(text, ctx, pol);
+  return resolveParsed(parse(text, ctx), ctx, pol, undefined, LEX);
 }
 
 const POLITE_END = ['이에요', '에요', '이요', '요', '입니다'];
@@ -288,16 +182,13 @@ function fragmentVariants(core) {
 }
 
 function answerFragment(core, asked, ctx, policy) {
-  const { slot, pending = {}, resume = {} } = asked;
+  const { slot, resume = {} } = asked;
   const variants = fragmentVariants(core);
   if (slot === 'target') {
     const aliasVariants = peel(peel([core], POLITE_END), ['을', '를', '은', '는', '창']);
     const hits = (resume.candidates ?? []).filter(t => targetAliases(t).some(a => aliasVariants.includes(a)));
     if (hits.length !== 1) return unsupported(hits.length ? 'unresolved-answer' : 'unrelated-answer');
-    const defaults = { target: hits[0].id };
-    return pending.action === 'back'
-      ? resolveBack(ctx, {}, defaults)
-      : resolveOpen(ctx, { place: resume.place }, policy, defaults);
+    return resolveTargetAnswer(ctx, asked, hits[0].id, policy, LEX);
   }
   const candidates = resume.candidates ?? [];
   const peeled = peel(peel([core], POLITE_END), PLACE_REL);
@@ -309,9 +200,7 @@ function answerFragment(core, asked, ctx, policy) {
   let hits = candidates.filter(p => placeKeys(p).some(k => variants.includes(k))
     || [p.label, ...(p.aliases ?? [])].map(compactOf).some(l => peeled.includes(l)));
   if (!hits.length && generic && candidates.length === 1) hits = candidates;
-  if (hits.length === 1) {
-    return resolveOpen(ctx, { place: { ref: 'id', id: hits[0].id } }, policy, { target: pending.target });
-  }
+  if (hits.length === 1) return resolvePlaceAnswer(ctx, asked, hits[0].id, policy, LEX);
   if (hits.length > 1) return unsupported('unresolved-answer');
   return unsupported(generic ? 'unresolved-answer' : 'unrelated-answer');
 }
@@ -322,16 +211,6 @@ function answerFragment(core, asked, ctx, policy) {
 export function interpretAnswer(text, asked, context, policy) {
   const ctx = context ?? {};
   const pol = { ...DEFAULT_POLICY, ...policy };
-  const parsed = parse(text, ctx);
-  const pending = asked?.pending ?? {};
-  switch (parsed.kind) {
-    case 'unknown': return answerFragment(parsed.core, asked ?? {}, ctx, pol);
-    case 'open':
-    case 'back':
-      return parsed.kind === pending.action ? resolve(parsed, ctx, pol, { target: pending.target }) : unsupported('unrelated-answer');
-    case 'mode':
-    case 'delete':
-      return unsupported('unrelated-answer');
-    default: return resolve(parsed, ctx, pol);
-  }
+  if (langFamily(pol.lang) === 'en') return interpretAnswerEn(text, asked, ctx, pol);
+  return resolveAnswer(parse(text, ctx), asked, ctx, pol, LEX, answerFragment);
 }
